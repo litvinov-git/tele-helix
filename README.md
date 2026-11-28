@@ -32,7 +32,7 @@ list of unrelated shortcuts:
 
 - **A prefix key is an action family** (the "verb"). It opens a small named **minor mode**
   and the info box shows its name and keys: `f` Find, `<space>` Portal (jump), `g` / `h`
-  Previous / Next, `G` / `H` Extend, `m` Match (selections), `s` Symbol (language
+  Previous / Next, `m` Match (selections), `s` Symbol (language
   server), `t` Tree, `w` Window.
 - **The key after it is a direction or an object** (the "noun"), and it means the same thing
   nearly everywhere it appears (there are a few unavoidable exceptions, such as `md`,
@@ -41,10 +41,10 @@ list of unrelated shortcuts:
     are up / down and `j` / `l` are left / right (`ijkl`, not `hjkl`), also inside `t` and `w`.
   - **Objects:** `f` is a function, `a` an argument, `t` a type or class, `c` a comment,
     `p` a paragraph, `d` a diagnostic, `s` a search result, `r` a regex.
-- **A capital letter means extend, a broader context, or an alternate action.**
+- **A capital letter means a broader context or an alternate action.**
 
 So you compose instead of memorizing. `gf` is the previous function, `hf` the next one,
-`Gf` extends the selection to the previous function, and `maf` selects around a function.
+`v` `gf` extends the selection to it, and `maf` selects around a function.
 `gd` / `hd` walk diagnostics, `fd` opens the diagnostics picker, `fD` the workspace one.
 `<space>r` is a regex jump, `mr` selects regex matches and `mR` splits on them. Learn a
 noun once and it works with most verbs.
@@ -58,7 +58,6 @@ a pause or an ambiguity while typing. There is no Vim compatibility goal.
 | `f` | Find | pickers and searching |
 | `<space>` | Portal | jump anywhere: fuzzy / regex search, labels, lines, screen, files, buffers |
 | `g` / `h` | Prev / Next | previous / next: search result, diagnostic, function, change, buffer, undo, ... |
-| `G` / `H` | Extend Prev / Next | the same motions, extending the selection |
 | `m` | Match | create and manipulate selections, textobjects, surround |
 | `s` | Symbol | everything the language server provides |
 | `t` | Tree | tree-sitter nodes |
@@ -71,6 +70,10 @@ A few choices worth knowing about:
   previous word start / next word end without selecting the span they crossed; `mw` / `mW`
   select the word / WORD under the cursor. `gg` / `hh` (find a character, ignoring case)
   behave the same way.
+- **Object motions stop at every boundary.** `g` goes to the nearest beginning before the
+  cursor and `h` to the nearest end after it, nested objects included.
+- **Normal mode never extends by motion**; select mode does. Selecting something (`x`, `%`,
+  `mw`, `maf`, `ti`, ...) enters select mode by itself.
 - **`u` / `o` insert before / after the selection and clear it.**
 - **`I` / `K` move half a page and keep the cursor line centered**, for smooth fast scrolling.
 - **`sd` / `si`** go to the definition / implementation, and fall back to each other when

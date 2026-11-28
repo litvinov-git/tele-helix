@@ -528,6 +528,7 @@ impl MappableCommand {
         save_file, "Write changes to disk",
         format_buffer, "Format the entire file",
         quit_view, "Close the current view",
+        buffer_close, "Close the current buffer",
         yank_to_primary_clipboard, "Yank selections to primary clipboard",
         yank_joined, "Join and yank selections",
         yank_joined_to_clipboard, "Join and yank selections to clipboard",
@@ -1345,10 +1346,14 @@ where
             Movement::Move
         };
 
-        let selection = doc
-            .selection(view.id)
-            .clone()
-            .transform(|range| move_fn(text, range, count, behavior));
+        let selection = doc.selection(view.id).clone().transform(|range| {
+            let new_range = move_fn(text, range, count, behavior);
+            if extend {
+                new_range
+            } else {
+                Range::point(new_range.cursor(text))
+            }
+        });
         doc.set_selection(view.id, selection);
     };
     cx.editor.apply_motion(motion)
@@ -2359,7 +2364,8 @@ fn select_all(cx: &mut Context) {
     let (view, doc) = current!(cx.editor);
 
     let end = doc.text().len_chars();
-    doc.set_selection(view.id, Selection::single(0, end))
+    doc.set_selection(view.id, Selection::single(0, end));
+    select_mode_on_selection(cx.editor);
 }
 
 fn select_regex(cx: &mut Context) {
@@ -2379,6 +2385,9 @@ fn select_regex(cx: &mut Context) {
                 selection::select_on_matches(text, doc.selection(view.id), &regex)
             {
                 doc.set_selection(view.id, selection);
+                if event == PromptEvent::Validate {
+                    select_mode_on_selection(cx.editor);
+                }
             } else if event == PromptEvent::Validate {
                 cx.editor.set_error("nothing selected");
             }
@@ -3289,6 +3298,7 @@ fn extend_line(cx: &mut Context) {
 
 fn extend_line_below(cx: &mut Context) {
     extend_line_impl(cx, Extend::Below);
+    select_mode_on_selection(cx.editor);
 }
 
 fn extend_line_above(cx: &mut Context) {
@@ -3401,6 +3411,7 @@ fn extend_to_line_bounds(cx: &mut Context) {
             Range::new(start, end).with_direction(range.direction())
         }),
     );
+    select_mode_on_selection(cx.editor);
 }
 
 fn shrink_to_line_bounds(cx: &mut Context) {
@@ -3438,6 +3449,7 @@ fn shrink_to_line_bounds(cx: &mut Context) {
             Range::new(start, end).with_direction(range.direction())
         }),
     );
+    select_mode_on_selection(cx.editor);
 }
 
 enum Operation {
@@ -4737,17 +4749,81 @@ fn select_mode(cx: &mut Context) {
     cx.editor.mode = Mode::Select;
 }
 
+/// Enters select mode if a command left a single selection that is more than a cursor.
+fn select_mode_on_selection(editor: &mut Editor) {
+    if editor.mode != Mode::Normal {
+        return;
+    }
+    let (view, doc) = current!(editor);
+    let selection = doc.selection(view.id);
+    let range = selection.primary();
+    let text = doc.text().slice(..);
+    if selection.len() == 1 && graphemes::next_grapheme_boundary(text, range.from()) < range.to() {
+        editor.mode = Mode::Select;
+    }
+}
+
 fn exit_select_mode(cx: &mut Context) {
     if cx.editor.mode == Mode::Select {
         cx.editor.mode = Mode::Normal;
     }
 }
 
-fn goto_first_diag(cx: &mut Context) {
-    let (view, doc) = current!(cx.editor);
-    let selection = match doc.diagnostics().first() {
-        Some(diag) => Selection::single(diag.range.start, diag.range.end),
-        None => return,
+/// Moves `range` to the boundary `find` returns for its cursor, `count` times: the cursor only,
+/// or extending the range up to it. The range is kept when there is no boundary to go to.
+fn goto_boundary(
+    text: RopeSlice,
+    range: Range,
+    count: usize,
+    extend: bool,
+    find: impl Fn(usize) -> Option<usize>,
+) -> Range {
+    let cursor = range.cursor(text);
+    let mut pos = cursor;
+    for _ in 0..count {
+        match find(pos) {
+            Some(boundary) => pos = boundary,
+            None => break,
+        }
+    }
+
+    if pos == cursor {
+        range
+    } else if extend {
+        range.put_cursor(text, pos, true)
+    } else {
+        Range::point(pos)
+    }
+}
+
+/// The position of the first or last character of `range`, going backward or forward.
+fn range_boundary(text: RopeSlice, range: Range, direction: Direction) -> usize {
+    match direction {
+        Direction::Forward if !range.is_empty() => {
+            graphemes::prev_grapheme_boundary(text, range.to())
+        }
+        _ => range.from(),
+    }
+}
+
+fn diag_boundary(text: RopeSlice, diag: &helix_core::Diagnostic, direction: Direction) -> usize {
+    range_boundary(
+        text,
+        Range::new(diag.range.start, diag.range.end),
+        direction,
+    )
+}
+
+/// Moves the cursor to `pos`, where a diagnostic begins or ends, and shows it.
+fn goto_diag_position(editor: &mut Editor, pos: usize, extend: bool) {
+    let (view, doc) = current!(editor);
+    let selection = if extend {
+        let text = doc.text().slice(..);
+        doc.selection(view.id)
+            .clone()
+            .transform(|range| range.put_cursor(text, pos, true))
+    } else {
+        Selection::point(pos)
     };
     push_jump(view, doc);
     doc.set_selection(view.id, selection);
@@ -4755,102 +4831,73 @@ fn goto_first_diag(cx: &mut Context) {
         .immediately_show_diagnostic(doc, view.id);
 }
 
+fn goto_first_diag(cx: &mut Context) {
+    let extend = cx.editor.mode == Mode::Select;
+    let (_, doc) = current!(cx.editor);
+    let text = doc.text().slice(..);
+    let pos = doc
+        .diagnostics()
+        .first()
+        .map(|diag| diag_boundary(text, diag, Direction::Backward));
+    if let Some(pos) = pos {
+        goto_diag_position(cx.editor, pos, extend);
+    }
+}
+
 fn goto_last_diag(cx: &mut Context) {
-    let (view, doc) = current!(cx.editor);
-    let selection = match doc.diagnostics().last() {
-        Some(diag) => Selection::single(diag.range.start, diag.range.end),
-        None => return,
-    };
-    push_jump(view, doc);
-    doc.set_selection(view.id, selection);
-    view.diagnostics_handler
-        .immediately_show_diagnostic(doc, view.id);
+    let extend = cx.editor.mode == Mode::Select;
+    let (_, doc) = current!(cx.editor);
+    let text = doc.text().slice(..);
+    let pos = doc
+        .diagnostics()
+        .iter()
+        .map(|diag| diag_boundary(text, diag, Direction::Forward))
+        .max();
+    if let Some(pos) = pos {
+        goto_diag_position(cx.editor, pos, extend);
+    }
 }
 
 fn goto_next_diag(cx: &mut Context) {
     let extend = cx.editor.mode == Mode::Select;
-    goto_next_diag_impl(cx, extend)
+    goto_diag_impl(cx, Direction::Forward, extend)
 }
 
 fn extend_goto_next_diag(cx: &mut Context) {
-    goto_next_diag_impl(cx, true)
-}
-
-fn goto_next_diag_impl(cx: &mut Context, extend: bool) {
-    let motion = move |editor: &mut Editor| {
-        let (view, doc) = current!(editor);
-
-        let cursor_pos = doc
-            .selection(view.id)
-            .primary()
-            .cursor(doc.text().slice(..));
-
-        let diag = doc
-            .diagnostics()
-            .iter()
-            .find(|diag| diag.range.start > cursor_pos);
-
-        let selection = match diag {
-            Some(diag) if extend => {
-                let text = doc.text().slice(..);
-                doc.selection(view.id)
-                    .clone()
-                    .transform(|range| range.put_cursor(text, diag.range.end, true))
-            }
-            Some(diag) => Selection::single(diag.range.start, diag.range.end),
-            None => return,
-        };
-        push_jump(view, doc);
-        doc.set_selection(view.id, selection);
-        view.diagnostics_handler
-            .immediately_show_diagnostic(doc, view.id);
-    };
-
-    cx.editor.apply_motion(motion);
+    goto_diag_impl(cx, Direction::Forward, true)
 }
 
 fn goto_prev_diag(cx: &mut Context) {
     let extend = cx.editor.mode == Mode::Select;
-    goto_prev_diag_impl(cx, extend)
+    goto_diag_impl(cx, Direction::Backward, extend)
 }
 
 fn extend_goto_prev_diag(cx: &mut Context) {
-    goto_prev_diag_impl(cx, true)
+    goto_diag_impl(cx, Direction::Backward, true)
 }
 
-fn goto_prev_diag_impl(cx: &mut Context, extend: bool) {
+/// Goes to the next end or the previous beginning of a diagnostic.
+fn goto_diag_impl(cx: &mut Context, direction: Direction, extend: bool) {
     let motion = move |editor: &mut Editor| {
         let (view, doc) = current!(editor);
+        let text = doc.text().slice(..);
+        let cursor_pos = doc.selection(view.id).primary().cursor(text);
 
-        let cursor_pos = doc
-            .selection(view.id)
-            .primary()
-            .cursor(doc.text().slice(..));
-
-        let diag = doc
+        let boundaries = doc
             .diagnostics()
             .iter()
-            .rev()
-            .find(|diag| diag.range.start < cursor_pos);
-
-        let selection = match diag {
-            Some(diag) if extend => {
-                let text = doc.text().slice(..);
-                doc.selection(view.id)
-                    .clone()
-                    .transform(|range| range.put_cursor(text, diag.range.start, true))
-            }
-            // NOTE: the selection is reversed because we're jumping to the
-            // previous diagnostic.
-            Some(diag) => Selection::single(diag.range.end, diag.range.start),
-            None => return,
+            .map(|diag| diag_boundary(text, diag, direction));
+        let pos = match direction {
+            Direction::Forward => boundaries.filter(|&pos| pos > cursor_pos).min(),
+            Direction::Backward => boundaries.filter(|&pos| pos < cursor_pos).max(),
         };
-        push_jump(view, doc);
-        doc.set_selection(view.id, selection);
-        view.diagnostics_handler
-            .immediately_show_diagnostic(doc, view.id);
+
+        if let Some(pos) = pos {
+            goto_diag_position(editor, pos, extend);
+        }
     };
-    cx.editor.apply_motion(motion)
+
+    cx.editor.apply_motion(motion);
 }
 
 fn goto_first_change(cx: &mut Context) {
@@ -4863,6 +4910,7 @@ fn goto_last_change(cx: &mut Context) {
 
 fn goto_first_change_impl(cx: &mut Context, reverse: bool) {
     let editor = &mut cx.editor;
+    let extend = editor.mode == Mode::Select;
     let (view, doc) = current!(editor);
     if let Some(handle) = doc.diff_handle() {
         let hunk = {
@@ -4875,9 +4923,22 @@ fn goto_first_change_impl(cx: &mut Context, reverse: bool) {
             diff.nth_hunk(idx)
         };
         if hunk != Hunk::NONE {
-            let range = hunk_range(hunk, doc.text().slice(..));
+            let text = doc.text().slice(..);
+            let direction = if reverse {
+                Direction::Forward
+            } else {
+                Direction::Backward
+            };
+            let pos = range_boundary(text, hunk_range(hunk, text), direction);
+            let selection = if extend {
+                doc.selection(view.id)
+                    .clone()
+                    .transform(|range| range.put_cursor(text, pos, true))
+            } else {
+                Selection::point(pos)
+            };
             push_jump(view, doc);
-            doc.set_selection(view.id, Selection::single(range.anchor, range.head));
+            doc.set_selection(view.id, selection);
         }
     }
 }
@@ -4900,8 +4961,9 @@ fn extend_goto_prev_change(cx: &mut Context) {
     goto_next_change_impl(cx, Direction::Backward, true)
 }
 
+/// Goes to the next end or the previous beginning of a change.
 fn goto_next_change_impl(cx: &mut Context, direction: Direction, extend: bool) {
-    let count = cx.count() as u32 - 1;
+    let count = cx.count();
     let motion = move |editor: &mut Editor| {
         let (view, doc) = current!(editor);
         let doc_text = doc.text().slice(..);
@@ -4913,33 +4975,20 @@ fn goto_next_change_impl(cx: &mut Context, direction: Direction, extend: bool) {
         };
 
         let selection = doc.selection(view.id).clone().transform(|range| {
-            let cursor_line = range.cursor_line(doc_text) as u32;
-
             let diff = diff_handle.load();
-            let hunk_idx = match direction {
-                Direction::Forward => diff
-                    .next_hunk(cursor_line)
-                    .map(|idx| (idx + count).min(diff.len() - 1)),
-                Direction::Backward => diff
-                    .prev_hunk(cursor_line)
-                    .map(|idx| idx.saturating_sub(count)),
-            };
-            let Some(hunk_idx) = hunk_idx else {
-                return range;
-            };
-            let hunk = diff.nth_hunk(hunk_idx);
-            let new_range = hunk_range(hunk, doc_text);
-            if extend {
-                let head = if new_range.head < range.anchor {
-                    new_range.anchor
-                } else {
-                    new_range.head
-                };
-
-                Range::new(range.anchor, head)
-            } else {
-                new_range.with_direction(direction)
-            }
+            goto_boundary(doc_text, range, count, extend, |pos| {
+                let mut boundaries = (0..diff.len()).map(|idx| {
+                    range_boundary(
+                        doc_text,
+                        hunk_range(diff.nth_hunk(idx), doc_text),
+                        direction,
+                    )
+                });
+                match direction {
+                    Direction::Forward => boundaries.find(|&boundary| boundary > pos),
+                    Direction::Backward => boundaries.rfind(|&boundary| boundary < pos),
+                }
+            })
         });
 
         push_jump(view, doc);
@@ -5492,6 +5541,10 @@ fn format_buffer(cx: &mut Context) {
 
 fn quit_view(cx: &mut Context) {
     run_typable(cx, ":quit");
+}
+
+fn buffer_close(cx: &mut Context) {
+    run_typable(cx, ":buffer-close");
 }
 
 fn run_typable(cx: &mut Context, command: &str) {
@@ -6446,6 +6499,7 @@ fn expand_selection(cx: &mut Context) {
         }
     };
     cx.editor.apply_motion(motion);
+    select_mode_on_selection(cx.editor);
 }
 
 fn shrink_selection(cx: &mut Context) {
@@ -6470,6 +6524,7 @@ fn shrink_selection(cx: &mut Context) {
         }
     };
     cx.editor.apply_motion(motion);
+    select_mode_on_selection(cx.editor);
 }
 
 fn select_sibling_impl<F>(cx: &mut Context, sibling_fn: F)
@@ -6487,6 +6542,7 @@ where
         }
     };
     cx.editor.apply_motion(motion);
+    select_mode_on_selection(cx.editor);
 }
 
 fn select_next_sibling(cx: &mut Context) {
@@ -6556,6 +6612,7 @@ fn select_all_siblings(cx: &mut Context) {
     };
 
     cx.editor.apply_motion(motion);
+    select_mode_on_selection(cx.editor);
 }
 
 fn select_all_children(cx: &mut Context) {
@@ -6564,6 +6621,7 @@ fn select_all_children(cx: &mut Context) {
     };
 
     cx.editor.apply_motion(motion);
+    select_mode_on_selection(cx.editor);
 }
 
 fn match_brackets(cx: &mut Context) {
@@ -6853,21 +6911,11 @@ fn goto_ts_object_extend_impl(
             let text = doc.text().slice(..);
 
             let selection = doc.selection(view.id).clone().transform(|range| {
-                let new_range = movement::goto_treesitter_object(
-                    text, range, object, direction, syntax, &loader, count,
-                );
-
-                if extend {
-                    let head = if new_range.head < range.anchor {
-                        new_range.anchor
-                    } else {
-                        new_range.head
-                    };
-
-                    Range::new(range.anchor, head)
-                } else {
-                    new_range.with_direction(direction)
-                }
+                goto_boundary(text, range, count, extend, |pos| {
+                    movement::treesitter_object_boundary(
+                        text, pos, object, direction, syntax, &loader,
+                    )
+                })
             });
 
             push_jump(view, doc);
@@ -6994,6 +7042,7 @@ fn select_word_impl(cx: &mut Context, long: bool) {
         });
         doc.set_selection(view.id, selection);
     });
+    select_mode_on_selection(cx.editor);
 }
 
 fn select_textobject(cx: &mut Context, objtype: textobject::TextObject) {
@@ -7072,6 +7121,7 @@ fn select_textobject(cx: &mut Context, objtype: textobject::TextObject) {
                 doc.set_selection(view.id, selection);
             };
             cx.editor.apply_motion(textobject);
+            select_mode_on_selection(cx.editor);
         }
     });
 

@@ -5,7 +5,6 @@
   - [Find mode](#find-mode)
   - [Portal mode](#portal-mode)
   - [Prev / Next mode](#prev--next-mode)
-  - [Extend Prev / Next mode](#extend-prev--next-mode)
   - [Match mode](#match-mode)
   - [Symbol mode](#symbol-mode)
   - [Tree mode](#tree-mode)
@@ -31,7 +30,7 @@
 
 Normal mode is the default mode when you launch helix. You can return to it from other modes by pressing the `Escape` key.
 
-> 💡 This fork uses a different default keymap than upstream Helix: `ijkl` are up / left / down / right, and almost everything else lives in small named minor modes opened by a prefix key. Within a mode the capital letter of a key extends, acts in a broader context or is an alternate action (`mr` selects regex matches, `mR` splits on them). Prefix keys never double as commands.
+> 💡 This fork uses a different default keymap than upstream Helix: `ijkl` are up / left / down / right, and almost everything else lives in small named minor modes opened by a prefix key. Within a mode the capital letter of a key acts in a broader context or is an alternate action (`mr` selects regex matches, `mR` splits on them). Prefix keys never double as commands.
 
 > Hereafter, `<n>` represents an integer by typing a sequence of digits.
 
@@ -42,7 +41,6 @@ Normal mode is the default mode when you launch helix. You can return to it from
 | `f`     | [Find](#find-mode)                           | Pickers and searching                                            |
 | `Space` | [Portal](#portal-mode)                       | Jump anywhere: search jumps, characters, lines, screen, files    |
 | `g`, `h`| [Prev / Next](#prev--next-mode)              | `g` goes to the previous one, `h` to the next one                |
-| `G`, `H`| [Extend Prev / Next](#extend-prev--next-mode)| The same motions, but the selection is extended                  |
 | `m`     | [Match](#match-mode)                         | Create and manipulate selections                                 |
 | `s`     | [Symbol](#symbol-mode)                       | Everything the language server provides, except pickers          |
 | `t`     | [Tree](#tree-mode)                           | Tree-sitter nodes: `i` `k` `j` `l` = up, down, left, right       |
@@ -98,6 +96,7 @@ Jump anywhere: search jumps, characters, lines, screen, files.
 | `<space>t` / `<space>c` / `<space>b` | Top / middle / bottom of screen | `goto_window_top` / `goto_window_center` / `goto_window_bottom` |
 | `<space>a` / `<space>A` | Last accessed / last modified file | `goto_last_accessed_file` / `goto_last_modified_file` |
 | `<space>.` | Last modification in file | `goto_last_modification` |
+| `<space>q` | Close the current buffer | `buffer_close` |
 | `<space>p` | Open file path under cursor | `goto_file` |
 | `<space>n` | Go to line number | `goto_line` |
 | `<space>left` / `<space>right` | Previous / next buffer | `goto_previous_buffer` / `goto_next_buffer` |
@@ -125,25 +124,13 @@ g goes to the previous one, h to the next one; each row is a pair.
 | `gb` / `hb` | Previous / next buffer | `goto_previous_buffer` / `goto_next_buffer` |
 | `gv` / `hv` | Page up / down | `page_up` / `page_down` |
 
-### Extend Prev / Next mode
-
-The same motions as g / h, but the selection is extended by the object instead of moving the cursor.
-
-| Key | Description | Command |
-| --- | ----------- | ------- |
-| `Gs` / `Hs` | Extend by previous / next search result (same fuzzy / regex dispatch) | `extend_search_prev` / `extend_search_next` |
-| `Gf` / `Hf` | Extend by previous / next function | `extend_goto_prev_function` / `extend_goto_next_function` |
-| `Ga` / `Ha` | Extend by previous / next argument | `extend_goto_prev_parameter` / `extend_goto_next_parameter` |
-| `Gt` / `Ht` | Extend by previous / next type or class | `extend_goto_prev_class` / `extend_goto_next_class` |
-| `Gc` / `Hc` | Extend by previous / next comment | `extend_goto_prev_comment` / `extend_goto_next_comment` |
-| `Gp` / `Hp` | Extend by previous / next paragraph | `extend_goto_prev_paragraph` / `extend_goto_next_paragraph` |
-| `Gd` / `Hd` | Extend by previous / next diagnostic | `extend_goto_prev_diag` / `extend_goto_next_diag` |
-| `GG` / `HG` | Extend by previous / next git change | `extend_goto_prev_change` / `extend_goto_next_change` |
-| `Gg` / `Hh` | Extend to previous / next occurrence of a character, ignoring case | `extend_prev_char_ignore_case` / `extend_next_char_ignore_case` |
+The object motions (`d`, `f`, `a`, `t`, `c`, `p`, `G`) stop at boundaries: `g` goes to the nearest beginning before the cursor and `h` to the nearest end after it, of any object of that kind, whether it is nested in another one or contains the cursor. So inside an object they go to its beginning / end (or to that of a nested object on the way), and from there on to the previous / next one. A paragraph ends with the blank lines after it. `gD` / `gm` go to the beginning of the first one, `hD` / `hm` to the end of the last one. All of these only move the cursor in normal mode and extend the selection in select mode.
 
 ### Match mode
 
 Create and manipulate selections.
+
+Selecting enters select mode. A command that selects an object or a stretch of text enters select mode when it leaves a single selection wider than one character: `x`, `%`, `ml` / `mL`, `ma` / `mi`, `mw` / `mW`, `mr` and the tree selections `ti` / `tk` / `tj` / `tl` / `ta` / `tc`. With a cursor or several selections as the result the mode stays as it is. Jumps that select their target (search, fuzzy search, word labels, the buffer lines picker, LSP goto) do not change the mode.
 
 | Key | Description | Command |
 | --- | ----------- | ------- |
@@ -269,7 +256,7 @@ Other keys kept from upstream:
 | `Ctrl-o`             | Jump backward on the jumplist                      | `jump_backward`         |
 | `Ctrl-z`             | Suspend Helix and return to the shell              | `suspend`               |
 
-> 💡 The fuzzy search commands `fuzzy_search_next`, `fuzzy_search_prev`, `extend_fuzzy_search_next` and `extend_fuzzy_search_prev` are unbound: `gs`, `hs`, `Gs` and `Hs` navigate the kept fuzzy matches (after `<space>f` and friends) and the regex search otherwise. Commands without a default key (for example `save_selection`, `find_till_char`, `till_prev_char`, `scroll_up`, `scroll_down`, `paste_clipboard_before`, `add_newline_above`) can be bound in `config.toml`.
+> 💡 The fuzzy search commands `fuzzy_search_next`, `fuzzy_search_prev`, `extend_fuzzy_search_next` and `extend_fuzzy_search_prev` are unbound: `gs` and `hs` navigate the kept fuzzy matches (after `<space>f` and friends) and the regex search otherwise. Commands without a default key (for example `save_selection`, `find_till_char`, `till_prev_char`, `scroll_up`, `scroll_down`, `paste_clipboard_before`, `add_newline_above`) can be bound in `config.toml`.
 
 ### Popups
 
@@ -371,13 +358,13 @@ end = "no_op"
 
 ## Select / extend mode
 
-Accessed by typing `v` in [normal mode](#normal-mode).
+Accessed by typing `v` in [normal mode](#normal-mode), or by selecting something (`x`, `%`, `mw`, `mi`, `ti` and the like).
 
 Select mode echoes Normal mode, but changes any movements to extend
 selections rather than replace them. The word motions (`j`, `l`, `J`, `L`),
 vertical motions (`i`, `k`), the Portal jumps (`<space>w`, `<space>j`, `<space>l`, `<space>u`, `<space>o`, and the
 regex, fuzzy and bracket jumps), the tree motions `te` and `tb` and the Prev / Next
-motions (`gs`, `gf`, `ga`, `gt`, `gc`, `gp`, `gd`, `gG`, `gg` and their `h`
+motions (`gs`, `gf`, `ga`, `gt`, `gc`, `gp`, `gd`, `gD`, `gG`, `gm`, `gg` and their `h`
 counterparts) extend the selection instead of moving it. Toggling this mode
 before pressing `gs` or `hs` makes it possible to keep the current selection and
 selectively add matches to it.

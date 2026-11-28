@@ -7,8 +7,10 @@ This is the complete specification of the default normal, select and insert mode
 - **Owner's conventions.** `ijkl` are up / left / down / right (not `hjkl`). There is no Vim compatibility goal. Single-character motions are not bound, because word motions are used instead.
 - **Minor modes.** Almost every binding lives in a small named minor mode opened by a prefix key, so a binding can be guessed without having learned it. Most bindings are exactly two keys, and there are no longer sequences except `wn{s,v}` and the textobject / surround follow-up keys.
 - **Prefix keys never double as commands.** No key sequence is a prefix of another sequence.
-- **Capital letter = broader or alternate.** Within a mode, the capital version of a key extends the selection, acts in a broader context, or is an alternate action: `mr` selects regex matches and `mR` splits on them; `fs` is the document symbol picker and `fS` the workspace one; `gD` / `hD` are first / last diagnostic.
-- **`g` is previous, `h` is next.** Wherever they appear as a pair (the Prev / Next prefixes, the character jumps `gg` / `hh`, the `m` rotations) the key on the left of the home row index finger goes back and its neighbour goes forward. `G` / `H` are the same motions extending the selection.
+- **Capital letter = broader or alternate.** Within a mode, the capital version of a key acts in a broader context or is an alternate action: `mr` selects regex matches and `mR` splits on them; `fs` is the document symbol picker and `fS` the workspace one; `gD` / `hD` are first / last diagnostic.
+- **`g` is previous, `h` is next.** Wherever they appear as a pair (the Prev / Next prefixes, the character jumps `gg` / `hh`, the `m` rotations) the key on the left of the home row index finger goes back and its neighbour goes forward. In select mode the same motions extend the selection.
+- **Normal mode never extends by motion.** Motions move the cursor; to extend, press `v` first.
+- **Selecting enters select mode.** A command that selects an object or a stretch of text enters select mode when it leaves a single selection wider than one character: `x`, `%`, `ml` / `mL`, `ma` / `mi`, `mw` / `mW`, `mr` and the tree selections `ti` / `tk` / `tj` / `tl` / `ta` / `tc`. With a cursor or several selections as the result the mode stays as it is. Jumps that select their target (search, fuzzy search, word labels, the buffer lines picker, LSP goto) do not change the mode.
 - **Regex is always `r` / `R`.**
 - **Fingers.** Keys are preferred on the index, middle and ring fingers over the inner index column and the pinky. Mappings that will almost never be used are not worth a key.
 - **Search results are shared.** `gs` / `hs` navigate the kept fuzzy matches if there are any, otherwise the regex search. This is the behavior of `search_prev` / `search_next` themselves; they walk the fuzzy matches kept by the last fuzzy search until another motion drops them. The `fuzzy_search_next` / `fuzzy_search_prev` family stays unbound.
@@ -20,7 +22,6 @@ This is the complete specification of the default normal, select and insert mode
 | `f` | Find | pickers and searching |
 | `<space>` | Portal | jump anywhere: search jumps, lines, screen, files, buffers |
 | `g` / `h` | Prev / Next | `g` goes to the previous one, `h` to the next one; each row is a pair |
-| `G` / `H` | Extend Prev / Next | the same motions as `g` / `h`, but the selection is extended by the object instead of the cursor moving |
 | `m` | Match | create and manipulate selections |
 | `s` | Symbol | everything the language server provides, except pickers |
 | `t` | Tree | tree-sitter nodes: `i k j l` = up, down, left, right in the tree |
@@ -69,6 +70,7 @@ Keys are written as typed (`<space>` is the space bar). Where a row lists severa
 | `<space>t` / `<space>c` / `<space>b` | goto_window_top / goto_window_center / goto_window_bottom | Top / middle / bottom of screen |
 | `<space>a` / `<space>A` | goto_last_accessed_file / goto_last_modified_file | Last accessed / last modified file |
 | `<space>.` | goto_last_modification | Last modification in the file |
+| `<space>q` | buffer_close (runs `:buffer-close`) | Close the current buffer |
 | `<space>p` | goto_file | Open the file path under the cursor |
 | `<space>n` | goto_line | Go to line number |
 | `<space>left` / `<space>right` | goto_previous_buffer / goto_next_buffer | Previous / next buffer (the arrows after the Portal prefix; `gb` / `hb` do the same) |
@@ -96,21 +98,7 @@ Column 0 (`goto_line_start`) has no key apart from `home`.
 | `gb` / `hb` | goto_previous_buffer / goto_next_buffer | Previous / next buffer |
 | `gv` / `hv` | page_up / page_down | Page up / down |
 
-### Extend Prev / Next (`G` / `H`): the same motions, extending the selection
-
-| Keys | Command | Action |
-|---|---|---|
-| `Gs` / `Hs` | extend_search_prev / extend_search_next | Extend by previous / next search result |
-| `Gf` / `Hf` | extend_goto_prev_function / extend_goto_next_function | Extend by previous / next function |
-| `Ga` / `Ha` | extend_goto_prev_parameter / extend_goto_next_parameter | Extend by previous / next argument |
-| `Gt` / `Ht` | extend_goto_prev_class / extend_goto_next_class | Extend by previous / next type or class |
-| `Gc` / `Hc` | extend_goto_prev_comment / extend_goto_next_comment | Extend by previous / next comment |
-| `Gp` / `Hp` | extend_goto_prev_paragraph / extend_goto_next_paragraph | Extend by previous / next paragraph |
-| `Gd` / `Hd` | extend_goto_prev_diag / extend_goto_next_diag | Extend by previous / next diagnostic |
-| `GG` / `HG` | extend_goto_prev_change / extend_goto_next_change | Extend by previous / next git change |
-| `Gg` / `Hh` | extend_prev_char_ignore_case / extend_next_char_ignore_case | Extend the selection to the previous / next occurrence of a character, ignoring case (keeps the anchor) |
-
-The plain `g` / `h` motions only move the cursor in normal mode. The `extend_goto_*` commands share their implementation with the plain ones through an `extend: bool` parameter (`goto_ts_object_impl`, `goto_next_diag_impl`, `goto_next_change_impl`, ...).
+The object motions (`d`, `f`, `a`, `t`, `c`, `p`, `G`) stop at boundaries: `g` goes to the nearest beginning before the cursor and `h` to the nearest end after it, of any object of that kind, whether it is nested in another one or contains the cursor. So inside an object they go to its beginning / end (or to that of a nested object on the way), and from there on to the previous / next one. A paragraph ends with the blank lines after it. `gD` / `gm` go to the beginning of the first one, `hD` / `hm` to the end of the last one. All of these only move the cursor in normal mode and extend the selection in select mode.
 
 ### Match (`m`): create and manipulate selections
 
@@ -213,11 +201,11 @@ The word motions `j` `l` `J` `L` only move the cursor (`cursor_prev_word_start`,
 
 Other keys kept from upstream: arrow keys (`up` / `down` = visual line motions, which do not scroll, `left` / `right` = char motions), `home` / `end`, `pageup` / `C-b` and `pagedown` / `C-f` (page up / down), `C-u` / `C-d` (half page), `C-o` (jump_backward), `C-z` (suspend), `esc` (normal_mode).
 
-Unbound on purpose: the span-selecting word motions (see above), `a A h H e E w b W B t T f F s S C G X` and `u`/`o` as prefixes (`h` and `G` are prefixes now), the DAP debugger submenu, view scrolling (`scroll_up` / `scroll_down`), `add_newline_above`, `paste_clipboard_before`, `save_selection`, the case-sensitive character finds (`find_next_char`, `find_prev_char`, `extend_next_char`, `extend_prev_char`), till-character (`find_till_char`, `till_prev_char`), `copy_selection_on_next_line` / `copy_selection_on_prev_line` (`yp` covers it), `completion` outside insert mode, the stock `[` / `]` menus and the `C-w` window mode. The fuzzy next / prev family (`fuzzy_search_next`, `fuzzy_search_prev`, `extend_fuzzy_search_next`, `extend_fuzzy_search_prev`) is unbound because `gs` / `hs` / `Gs` / `Hs` already reach it.
+Unbound on purpose: the span-selecting word motions (see above), `a A h H e E w b W B t T f F s S C G X` and `u`/`o` as prefixes (`h` is a prefix now, `G` / `H` are free), the DAP debugger submenu, view scrolling (`scroll_up` / `scroll_down`), `add_newline_above`, `paste_clipboard_before`, `save_selection`, the case-sensitive character finds (`find_next_char`, `find_prev_char`, `extend_next_char`, `extend_prev_char`), till-character (`find_till_char`, `till_prev_char`), `copy_selection_on_next_line` / `copy_selection_on_prev_line` (`yp` covers it), `completion` outside insert mode, the stock `[` / `]` menus and the `C-w` window mode. The fuzzy next / prev family (`fuzzy_search_next`, `fuzzy_search_prev`, `extend_fuzzy_search_next`, `extend_fuzzy_search_prev`) is unbound because `gs` / `hs` already reach it.
 
 ## Select mode
 
-Select mode is `normal.clone()` plus `merge_nodes` of the overrides below, so everything not listed is inherited unchanged (including `.`, `/` and `?`, the Ctrl chords, `f`, `m`, `s`, `w`, and the extending `G` / `H` mode). Every motion extends the selection:
+Select mode is `normal.clone()` plus `merge_nodes` of the overrides below, so everything not listed is inherited unchanged (including `.`, `/` and `?`, the Ctrl chords, `f`, `m`, `s` and `w`). Every motion extends the selection:
 
 | Keys | Command | Action |
 |---|---|---|
@@ -225,12 +213,13 @@ Select mode is `normal.clone()` plus `merge_nodes` of the overrides below, so ev
 | `left` / `right` | extend_char_left / extend_char_right | Extend by a character |
 | `j` / `l` / `J` / `L` | extend_prev_word_start / extend_next_word_end / extend_prev_long_word_start / extend_next_long_word_end | Extend by word motions |
 | `home` / `end` | extend_to_line_start / extend_to_line_end | Extend to line start / end |
-| `gg` / `hh` | extend_prev_char_ignore_case / extend_next_char_ignore_case | Extend to previous / next character, ignoring case (same as `Gg` / `Hh`) |
+| `gg` / `hh` | extend_prev_char_ignore_case / extend_next_char_ignore_case | Extend to previous / next character, ignoring case (keeps the anchor) |
 | `<space>w` | extend_to_word | Extend to a word label |
 | `<space>j` / `<space>l` | extend_to_first_nonwhitespace / extend_to_line_end | Extend to first non-blank / line end |
 | `<space>u` / `<space>o` | extend_to_file_start / extend_to_last_line | Extend to file start / end |
 | `gs` / `hs` | extend_search_prev / extend_search_next | Extend by previous / next search result |
-| `gf` / `hf` `ga` / `ha` `gt` / `ht` `gc` / `hc` `gp` / `hp` `gd` / `hd` `gG` / `hG` | extend_goto_prev_* / extend_goto_next_* | Extend by the object of the motion |
+| `gf` / `hf` `ga` / `ha` `gt` / `ht` `gc` / `hc` `gp` / `hp` `gd` / `hd` `gG` / `hG` | extend_goto_prev_* / extend_goto_next_* | Extend to the previous beginning / next end of the object |
+| `gD` / `hD` `gm` / `hm` | goto_first_* / goto_last_* | Extend to the first / last diagnostic or change (inherited, they extend in select mode) |
 | `te` / `tb` | extend_parent_node_end / extend_parent_node_start | Extend to the end / start of the parent node |
 | `.` | repeat | Repeat the last command |
 | `v` / `esc` | normal_mode / exit_select_mode | Leave select mode |
@@ -256,8 +245,9 @@ Insert mode keeps the upstream bindings (`esc`, `C-r`, `C-w` / `A-backspace`, `A
 
 ## Implementation notes
 
-- `save_file`, `quit_view` and `format_buffer` are thin static wrappers that run the `:write`, `:quit` and `:format` typable commands (`run_typable`).
+- `save_file`, `quit_view`, `format_buffer` and `buffer_close` are thin static wrappers that run the `:write`, `:quit`, `:format` and `:buffer-close` typable commands (`run_typable`).
 - `cut_to_clipboard` yanks to `+` and then runs `delete_selection_noyank`.
+- The tree-sitter object motions use `movement::treesitter_object_boundary` (next to upstream's `goto_treesitter_object`, which only considers objects starting after / ending before the cursor). The `extend_goto_*` commands share their implementation with the plain ones through an `extend: bool` parameter. `select_mode_on_selection` is what makes the selecting commands enter select mode.
 - Only static commands can be bound in the `keymap!` macro.
 - `goto_definition` / `goto_implementation` request their own locations and, when the language servers return none, run the other request as a followup job (`goto_single_job` with a fallback in `commands/lsp.rs`); `sD` / `st` / `sr` have no fallback.
 - The keymap tests (`helix-term/tests/test/**`) are written against these default keys. Tests of commands that have no default key bind them through `test_extra_keys` (`A-s` = `save_selection`, `A-t` / `A-T` = `find_till_char` / `till_prev_char`, `A-c` / `A-C` = `copy_selection_on_next_line` / `copy_selection_on_prev_line`). The auto pairs, indent and smart tab tests are about other behavior and use `u` / `o` only to enter insert mode, so they run with `u` / `o` bound to the plain `insert_mode` / `append_mode` (`plain_insert_config` / `test_plain_insert`).

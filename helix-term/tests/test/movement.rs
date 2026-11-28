@@ -458,7 +458,7 @@ async fn select_mode_tree_sitter_next_function_is_union_of_objects() -> anyhow::
             "hfvhf",
             indoc! {"\
                 /// Increments
-                #[fn inc(x: usize) -> usize { x + 1 }
+                fn inc(x: usize) -> usize { x + 1 #[}
                 /// Decrements
                 fn dec(x: usize) -> usize { x - 1 }|]#
             "},
@@ -483,9 +483,9 @@ async fn select_mode_tree_sitter_prev_function_unselects_object() -> anyhow::Res
             "vgf",
             indoc! {"\
                 /// Increments
-                #[fn inc(x: usize) -> usize { x + 1 }|]#
+                #[fn inc(x: usize) -> usize { x + 1 }
                 /// Decrements
-                fn dec(x: usize) -> usize { x - 1 }
+                f|]#n dec(x: usize) -> usize { x - 1 }
             "},
         ),
     )
@@ -513,9 +513,9 @@ async fn select_mode_tree_sitter_prev_function_goes_backwards_to_object() -> any
                 /// Increments
                 fn inc(x: usize) -> usize { x + 1 }
                 /// Decrements
-                #[|fn dec(x: usize) -> usize { x - 1 }
+                fn dec(x: usize) -> usize { x - 1 }
                 /// Identity
-                ]#fn ident(x: usize) -> usize { x }
+                #[f|]#n ident(x: usize) -> usize { x }
             "},
         ),
     )
@@ -535,15 +535,55 @@ async fn select_mode_tree_sitter_prev_function_goes_backwards_to_object() -> any
             "vgfgf",
             indoc! {"\
                 /// Increments
-                #[|fn inc(x: usize) -> usize { x + 1 }
+                fn inc(x: usize) -> usize { x + 1 }
                 /// Decrements
-                fn dec(x: usize) -> usize { x - 1 }
+                #[|fn dec(x: usize) -> usize { x - 1 }
                 /// Identity
-                ]#fn ident(x: usize) -> usize { x }
+                f]#n ident(x: usize) -> usize { x }
             "},
         ),
     )
     .await?;
+
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn tree_sitter_motions_stop_at_every_boundary() -> anyhow::Result<()> {
+    // `outer` holds two nested functions. The cursor is marked by the expected output.
+    let text = "fn outer() {\n    fn a() {\n    }\n    fn b() {\n    }\n}\nfn next() {\n}\n";
+    let cursor_at = |pos: usize| {
+        format!(
+            "{}#[{}|]#{}",
+            &text[..pos],
+            &text[pos..pos + 1],
+            &text[pos + 1..]
+        )
+    };
+    let end_of_a = text.find("    }").unwrap() + 4;
+    let end_of_b = text.rfind("    }").unwrap() + 4;
+    let end_of_outer = text.find("\n}").unwrap() + 1;
+    let end_of_next = text.rfind('}').unwrap();
+    let start_of_a = text.find("fn a").unwrap();
+    let start_of_b = text.find("fn b").unwrap();
+
+    for (input, keys, output) in [
+        (0, "hf", end_of_a),
+        (end_of_a, "hf", end_of_b),
+        (end_of_b, "hf", end_of_outer),
+        (end_of_outer, "hf", end_of_next),
+        (0, "3hf", end_of_outer),
+        (end_of_next, "hf", end_of_next),
+        (end_of_outer, "gf", start_of_b),
+        (start_of_b, "gf", start_of_a),
+        (start_of_a, "gf", 0),
+    ] {
+        test_with_config(
+            AppBuilder::new().with_file("foo.rs", None),
+            (cursor_at(input), keys, cursor_at(output)),
+        )
+        .await?;
+    }
 
     Ok(())
 }
@@ -586,8 +626,8 @@ async fn find_char_ignore_case() -> anyhow::Result<()> {
     test(("hello Wor#[l|]#d", "ggH", "#[h|]#ello World")).await?;
     test(("#[h|]#ello World", "2hho", "hello W#[o|]#rld")).await?;
     // The extending versions keep the anchor of the selection.
-    test(("#[he|]#llo World", "Hhw", "#[hello W|]#orld")).await?;
-    test(("hello #[Wo|]#rld", "GgH", "#[|hello W]#orld")).await?;
+    test(("#[he|]#llo World", "vhhw", "#[hello W|]#orld")).await?;
+    test(("hello #[Wo|]#rld", "vggH", "#[|hello W]#orld")).await?;
     Ok(())
 }
 

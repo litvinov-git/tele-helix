@@ -98,6 +98,7 @@ pub fn default() -> HashMap<Mode, KeyTrie> {
             "." => goto_last_modification,
             "p" => goto_file,
             "n" => goto_line,
+            "q" => buffer_close,
             "left" => goto_previous_buffer,
             "right" => goto_next_buffer,
         },
@@ -137,29 +138,6 @@ pub fn default() -> HashMap<Mode, KeyTrie> {
             "j" => jump_forward,
             "b" => goto_next_buffer,
             "v" => page_down,
-        },
-
-        "G" => { "Extend Prev / Next"
-            "s" => extend_search_prev,
-            "f" => extend_goto_prev_function,
-            "a" => extend_goto_prev_parameter,
-            "t" => extend_goto_prev_class,
-            "c" => extend_goto_prev_comment,
-            "p" => extend_goto_prev_paragraph,
-            "d" => extend_goto_prev_diag,
-            "G" => extend_goto_prev_change,
-            "g" => extend_prev_char_ignore_case,
-        },
-        "H" => { "Extend Prev / Next"
-            "s" => extend_search_next,
-            "f" => extend_goto_next_function,
-            "a" => extend_goto_next_parameter,
-            "t" => extend_goto_next_class,
-            "c" => extend_goto_next_comment,
-            "p" => extend_goto_next_paragraph,
-            "d" => extend_goto_next_diag,
-            "G" => extend_goto_next_change,
-            "h" => extend_next_char_ignore_case,
         },
 
         "m" => { "Match"

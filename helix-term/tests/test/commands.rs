@@ -512,7 +512,7 @@ async fn test_insert_with_indent() -> anyhow::Result<()> {
     // insert_at_line_start
     test((
         INPUT,
-        ":lang rust<ret>%mnU",
+        ":lang rust<ret>%mnvU",
         indoc! { "
             #[f|]#n foo() {
                 #(i|)#f let Some(_) = None {
@@ -532,7 +532,7 @@ async fn test_insert_with_indent() -> anyhow::Result<()> {
     // insert_at_line_end
     test((
         INPUT,
-        ":lang rust<ret>%mnO",
+        ":lang rust<ret>%mnvO",
         indoc! { "
             fn foo() {#[\n|]#
                 if let Some(_) = None {#(\n|)#
@@ -1278,12 +1278,33 @@ async fn repeat_command_with_prompt() -> anyhow::Result<()> {
 #[tokio::test(flavor = "multi_thread")]
 async fn extend_prev_next_keeps_the_anchor() -> anyhow::Result<()> {
     let text = "#[a|]#\nb\n\nc\n\nd\n";
-    // `op` moves the cursor, `Op` extends the selection to the next paragraph.
-    test((text, "hp", "#[a\nb\n\n|]#c\n\nd\n")).await?;
-    test(("a\nb\n\n#[c|]#\n\nd\n", "Hp", "a\nb\n\n#[c\n\n|]#d\n")).await?;
-    // Select mode has the same behavior for `op`.
+    // `hp` only moves the cursor in normal mode and extends in select mode.
+    test((text, "hp", "a\nb\n#[\n|]#c\n\nd\n")).await?;
     test(("a\nb\n\n#[c|]#\n\nd\n", "vhp", "a\nb\n\n#[c\n\n|]#d\n")).await?;
     Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn selecting_an_object_enters_select_mode() -> anyhow::Result<()> {
+    // `l` extends the selection only if the command before it entered select mode.
+    test(("o#[n|]#e two\n", "mwl", "#[one two|]#\n")).await?;
+    test(("o#[n|]#e two\n", "miwl", "#[one two|]#\n")).await?;
+    test(("#[a|]#b\ncd ef\n", "xl", "#[ab\ncd|]# ef\n")).await?;
+    test(("#[a|]#b\ncd\n", "%;<left>", "ab\nc#[|d\n]#")).await?;
+    // A single character is not a selection.
+    test(("#[a|]# bc\n", "mwl", "a b#[c|]#\n")).await?;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn space_q_closes_the_buffer() -> anyhow::Result<()> {
+    test_key_sequence(
+        &mut AppBuilder::new().build()?,
+        Some(":new<ret><space>q"),
+        Some(&|app| assert_eq!(1, app.editor.documents().count())),
+        false,
+    )
+    .await
 }
 
 #[tokio::test(flavor = "multi_thread")]

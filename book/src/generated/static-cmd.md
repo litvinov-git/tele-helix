@@ -51,8 +51,8 @@
 | `find_prev_char` | Move to previous occurrence of char |  |
 | `find_next_char_ignore_case` | Move to next occurrence of char, ignoring case | normal: `` hh `` |
 | `find_prev_char_ignore_case` | Move to previous occurrence of char, ignoring case | normal: `` gg `` |
-| `extend_next_char_ignore_case` | Extend to next occurrence of char, ignoring case | normal: `` Hh ``, select: `` Hh ``, `` hh `` |
-| `extend_prev_char_ignore_case` | Extend to previous occurrence of char, ignoring case | normal: `` Gg ``, select: `` Gg ``, `` gg `` |
+| `extend_next_char_ignore_case` | Extend to next occurrence of char, ignoring case | select: `` hh `` |
+| `extend_prev_char_ignore_case` | Extend to previous occurrence of char, ignoring case | select: `` gg `` |
 | `extend_till_prev_char` | Extend till previous occurrence of char |  |
 | `extend_prev_char` | Extend to previous occurrence of char |  |
 | `repeat_last_motion` | Repeat last motion |  |
@@ -89,8 +89,8 @@
 | `rsearch` | Reverse search for regex pattern | normal: `` <space>R ``, select: `` <space>R `` |
 | `search_next` | Select next search match | normal: `` hs `` |
 | `search_prev` | Select previous search match | normal: `` gs `` |
-| `extend_search_next` | Add next search match to selection | normal: `` Hs ``, select: `` Hs ``, `` hs `` |
-| `extend_search_prev` | Add previous search match to selection | normal: `` Gs ``, select: `` Gs ``, `` gs `` |
+| `extend_search_next` | Add next search match to selection | select: `` hs `` |
+| `extend_search_prev` | Add previous search match to selection | select: `` gs `` |
 | `fuzzy_search` | Fuzzy search in visible lines | normal: `` <space>f ``, select: `` <space>f `` |
 | `fuzzy_search_down` | Fuzzy search in visible lines from the cursor line down | normal: `` <space>k ``, select: `` <space>k `` |
 | `fuzzy_search_up` | Fuzzy search in visible lines from the cursor line up | normal: `` <space>i ``, select: `` <space>i `` |
@@ -175,12 +175,12 @@
 | `goto_last_diag` | Goto last diagnostic | normal: `` hD ``, select: `` hD `` |
 | `goto_next_diag` | Goto next diagnostic | normal: `` hd `` |
 | `goto_prev_diag` | Goto previous diagnostic | normal: `` gd `` |
-| `extend_goto_next_diag` | Extend selection to next diagnostic | normal: `` Hd ``, select: `` Hd ``, `` hd `` |
-| `extend_goto_prev_diag` | Extend selection to previous diagnostic | normal: `` Gd ``, select: `` Gd ``, `` gd `` |
+| `extend_goto_next_diag` | Extend selection to next diagnostic | select: `` hd `` |
+| `extend_goto_prev_diag` | Extend selection to previous diagnostic | select: `` gd `` |
 | `goto_next_change` | Goto next change | normal: `` hG `` |
 | `goto_prev_change` | Goto previous change | normal: `` gG `` |
-| `extend_goto_next_change` | Extend selection to next change | normal: `` HG ``, select: `` HG ``, `` hG `` |
-| `extend_goto_prev_change` | Extend selection to previous change | normal: `` GG ``, select: `` GG ``, `` gG `` |
+| `extend_goto_next_change` | Extend selection to next change | select: `` hG `` |
+| `extend_goto_prev_change` | Extend selection to previous change | select: `` gG `` |
 | `goto_first_change` | Goto first change | normal: `` gm ``, select: `` gm `` |
 | `goto_last_change` | Goto last change | normal: `` hm ``, select: `` hm `` |
 | `goto_line_start` | Goto line start | normal: `` <home> ``, insert: `` <home> `` |
@@ -219,6 +219,7 @@
 | `save_file` | Write changes to disk | normal: `` <C-s> ``, select: `` <C-s> ``, insert: `` <C-s> `` |
 | `format_buffer` | Format the entire file | normal: `` sF ``, select: `` sF `` |
 | `quit_view` | Close the current view | normal: `` <C-q> ``, select: `` <C-q> ``, insert: `` <C-q> `` |
+| `buffer_close` | Close the current buffer | normal: `` <space>q ``, select: `` <space>q `` |
 | `yank_to_primary_clipboard` | Yank selections to primary clipboard |  |
 | `yank_joined` | Join and yank selections |  |
 | `yank_joined_to_clipboard` | Join and yank selections to clipboard |  |
@@ -297,20 +298,20 @@
 | `select_textobject_inner` | Select inside object | normal: `` mi ``, select: `` mi `` |
 | `goto_next_function` | Goto next function | normal: `` hf `` |
 | `goto_prev_function` | Goto previous function | normal: `` gf `` |
-| `extend_goto_next_function` | Extend selection to next function | normal: `` Hf ``, select: `` Hf ``, `` hf `` |
-| `extend_goto_prev_function` | Extend selection to previous function | normal: `` Gf ``, select: `` Gf ``, `` gf `` |
+| `extend_goto_next_function` | Extend selection to next function | select: `` hf `` |
+| `extend_goto_prev_function` | Extend selection to previous function | select: `` gf `` |
 | `goto_next_class` | Goto next type definition | normal: `` ht `` |
 | `goto_prev_class` | Goto previous type definition | normal: `` gt `` |
-| `extend_goto_next_class` | Extend selection to next type definition | normal: `` Ht ``, select: `` Ht ``, `` ht `` |
-| `extend_goto_prev_class` | Extend selection to previous type definition | normal: `` Gt ``, select: `` Gt ``, `` gt `` |
+| `extend_goto_next_class` | Extend selection to next type definition | select: `` ht `` |
+| `extend_goto_prev_class` | Extend selection to previous type definition | select: `` gt `` |
 | `goto_next_parameter` | Goto next parameter | normal: `` ha `` |
 | `goto_prev_parameter` | Goto previous parameter | normal: `` ga `` |
-| `extend_goto_next_parameter` | Extend selection to next parameter | normal: `` Ha ``, select: `` Ha ``, `` ha `` |
-| `extend_goto_prev_parameter` | Extend selection to previous parameter | normal: `` Ga ``, select: `` Ga ``, `` ga `` |
+| `extend_goto_next_parameter` | Extend selection to next parameter | select: `` ha `` |
+| `extend_goto_prev_parameter` | Extend selection to previous parameter | select: `` ga `` |
 | `goto_next_comment` | Goto next comment | normal: `` hc `` |
 | `goto_prev_comment` | Goto previous comment | normal: `` gc `` |
-| `extend_goto_next_comment` | Extend selection to next comment | normal: `` Hc ``, select: `` Hc ``, `` hc `` |
-| `extend_goto_prev_comment` | Extend selection to previous comment | normal: `` Gc ``, select: `` Gc ``, `` gc `` |
+| `extend_goto_next_comment` | Extend selection to next comment | select: `` hc `` |
+| `extend_goto_prev_comment` | Extend selection to previous comment | select: `` gc `` |
 | `goto_next_test` | Goto next test |  |
 | `goto_prev_test` | Goto previous test |  |
 | `goto_next_xml_element` | Goto next (X)HTML element |  |
@@ -319,8 +320,8 @@
 | `goto_prev_entry` | Goto previous pairing |  |
 | `goto_next_paragraph` | Goto next paragraph | normal: `` hp `` |
 | `goto_prev_paragraph` | Goto previous paragraph | normal: `` gp `` |
-| `extend_goto_next_paragraph` | Extend selection to next paragraph | normal: `` Hp ``, select: `` Hp ``, `` hp `` |
-| `extend_goto_prev_paragraph` | Extend selection to previous paragraph | normal: `` Gp ``, select: `` Gp ``, `` gp `` |
+| `extend_goto_next_paragraph` | Extend selection to next paragraph | select: `` hp `` |
+| `extend_goto_prev_paragraph` | Extend selection to previous paragraph | select: `` gp `` |
 | `dap_launch` | Launch debug target |  |
 | `dap_restart` | Restart debugging session |  |
 | `dap_toggle_breakpoint` | Toggle breakpoint |  |

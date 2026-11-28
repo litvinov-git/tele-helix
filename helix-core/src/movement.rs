@@ -617,6 +617,46 @@ pub fn goto_treesitter_object(
     last_range
 }
 
+/// Finds the next position where a textobject ends, or the previous one where a textobject
+/// begins, relative to the cursor position `pos`. Every textobject of the kind counts, whether
+/// it is nested in another one or contains the cursor. The end of a textobject is the position
+/// of its last grapheme.
+pub fn treesitter_object_boundary(
+    slice: RopeSlice,
+    pos: usize,
+    object_name: &str,
+    dir: Direction,
+    syntax: &Syntax,
+    loader: &syntax::Loader,
+) -> Option<usize> {
+    let byte_pos = slice.char_to_byte(pos);
+    let cap_name = |t: TextObject| format!("{}.{}", object_name, t);
+    let cap_names = [
+        cap_name(TextObject::Movement),
+        cap_name(TextObject::Around),
+        cap_name(TextObject::Inside),
+    ];
+    let cap_names = cap_names.each_ref().map(String::as_str);
+
+    textobject_layers(syntax, loader, byte_pos as u32).find_map(|(query, root)| {
+        let nodes = query.capture_nodes_any(&cap_names, &root, slice)?;
+        let boundaries = nodes.filter_map(|node| {
+            let (start, end) = (node.start_byte(), node.end_byte());
+            if start >= end || end > slice.len_bytes() {
+                return None;
+            }
+            Some(match dir {
+                Direction::Forward => prev_grapheme_boundary(slice, slice.byte_to_char(end)),
+                Direction::Backward => slice.byte_to_char(start),
+            })
+        });
+        match dir {
+            Direction::Forward => boundaries.filter(|&boundary| boundary > pos).min(),
+            Direction::Backward => boundaries.filter(|&boundary| boundary < pos).max(),
+        }
+    })
+}
+
 fn find_parent_start<'tree>(node: &Node<'tree>) -> Option<Node<'tree>> {
     let start = node.start_byte();
     let mut node = Cow::Borrowed(node);
